@@ -2,22 +2,22 @@ import express from "express";
 import cors from "cors";
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
+
+app.use(cors());
+app.use(express.json());
+
 const PNCP_PUBLICACAO = "https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao";
 
-// Fix: Wrap cors middleware in an arrow function to ensure compatibility with Express's use() signature
-app.use((req, res, next) => cors()(req, res, next));
-// Fix: Wrap express.json() middleware to resolve potential overload issues during type checking
-app.use((req, res, next) => express.json()(req, res, next));
-
-const toYYYYMMDD = (dateStr) => {
-  if (!dateStr) return null;
-  if (dateStr.includes("/")) {
-    const [d, m, y] = dateStr.split("/");
-    return `${y}${m}${d}`;
+function toYYYYMMDD(s) {
+  if (!s) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.replace(/-/g, "");
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) {
+    const [dd, mm, yyyy] = s.split("/");
+    return `${yyyy}${mm}${dd}`;
   }
-  return dateStr.replace(/-/g, "");
-};
+  return s.replace(/\D/g, "");
+}
 
 app.get("/api/search", async (req, res) => {
   try {
@@ -35,6 +35,7 @@ app.get("/api/search", async (req, res) => {
 
     const MODS = ["10", "8", "6", "1"];
     const modalidades = modalidade === "all" ? MODS : [modalidade];
+
     const all = [];
 
     for (const modId of modalidades) {
@@ -49,15 +50,12 @@ app.get("/api/search", async (req, res) => {
       if (uf) params.append("uf", uf);
 
       const url = `${PNCP_PUBLICACAO}?${params.toString()}`;
-      try {
-        const r = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0" } });
-        if (!r.ok) continue;
-        const j = await r.json();
-        const data = Array.isArray(j?.data) ? j.data : [];
-        all.push(...data);
-      } catch (e) {
-        console.error(`Erro na modalidade ${modId}:`, e.message);
-      }
+      const r = await fetch(url, { headers: { Accept: "application/json" } });
+      if (!r.ok) continue;
+
+      const j = await r.json();
+      const data = Array.isArray(j?.data) ? j.data : [];
+      all.push(...data);
     }
 
     const out = all.map((item) => {
@@ -66,6 +64,7 @@ app.get("/api/search", async (req, res) => {
       const cnpj = item?.orgaoEntidade?.cnpj || "";
       const ano = item?.anoCompra || "";
       const seq = item?.sequencialCompra || "";
+
       return {
         source: "PNCP",
         numeroControlePNCP: controle,
@@ -76,7 +75,9 @@ app.get("/api/search", async (req, res) => {
         municipio: item?.unidadeOrgao?.municipioNome || null,
         objeto: item?.objetoCompra || null,
         valor,
-        link: item?.linkSistemaOrigem || (cnpj && ano && seq ? `https://pncp.gov.br/app/editais/${cnpj}/${ano}/${seq}` : null),
+        link:
+          item?.linkSistemaOrigem ||
+          (cnpj && ano && seq ? `https://pncp.gov.br/app/editais/${cnpj}/${ano}/${seq}` : null),
         auditLink: controle ? `https://pncp.gov.br/app/buscar?q=${encodeURIComponent(controle)}` : null,
       };
     });
@@ -111,4 +112,6 @@ app.get("/openapi.json", (req, res) => {
   });
 });
 
-app.listen(PORT, () => console.log(`🚀 Proxy de Auditoria Online: http://localhost:${PORT}`));
+app.get("/", (req, res) => res.send("OK"));
+
+app.listen(PORT, () => console.log(`OK: http://localhost:${PORT}`));
