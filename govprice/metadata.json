@@ -1,0 +1,7 @@
+{
+  "name": "GovPrice Pro",
+  "description": "Ferramenta de auditoria e pesquisa de preços no PNCP e Compras.gov.br via OpenAPI Discovery.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
